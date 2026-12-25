@@ -1,53 +1,58 @@
 # Database
 
-This directory contains the database configuration and schema definitions for the project using Drizzle ORM with the PostgresSQL database from Supbabase.
-
-## Overview
-
-This module provides:
-- Database connection setup
-- Schema definitions using Drizzle ORM
-- Migration configuration
+Schema, migrations and seed data for NutriFi, using Drizzle ORM with PostgreSQL
+(Supabase in production).
 
 ## Files
 
-- **`index.tsx`** - Database connection initialization. Exports a configured Drizzle instance connected to PostgreSQL.
-- **`schema.tsx`** - Database schema definitions. File is used to define schema for the database tables.
-- **`drizzle.config.ts`** - Drizzle configuration for migrations and schema management. Contains information about database connection. Configured to use PostgreSQL and migrations are output to `./drizzle`.
-
+- **`schema.tsx`** – table definitions (Drizzle). The source of truth for the
+  table structure.
+- **`index.tsx`** – connection setup; exports a configured Drizzle instance as `db`.
+- **`drizzle.config.ts`** – drizzle-kit configuration; migrations are written to `./drizzle`.
+- **`drizzle/`** – committed SQL migrations, applied in order:
+  - `0000`–`0006`, `0008` – generated from `schema.tsx`
+  - `0007` – row-level security for `weekly_goal` (hand-written)
+  - `0009` – row-level security for every other table (hand-written)
+  - `0010` – exercise seed data (hand-written)
+- **`init/`** – used only by the Docker stack: a minimal `auth.uid()` stand-in so
+  the RLS policies apply on plain PostgreSQL, which has no Supabase `auth` schema.
 
 ## Setup
 
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
-
-2. Set up environment variables:
-   - Create a `.env` file in the parent or current directory or ensure `DATABASE_URL` is set in the environment
-   - Format: `DATABASE_URL="postgresql://postgres.[PROJECT-REF]:[YOUR-PASSWORD]@[REGION].pooler.supabase.com:6543/postgres"`
-
-## Usage
-
-Import the database instance and schema:
-
-```typescript
-import { db } from './db/index';
-import { users } from './db/schema';
-```
-
-## Dependencies
-
-- **drizzle-orm** - TypeScript ORM for SQL databases
-- **postgres** - PostgreSQL client for Node.js
-- **drizzle-kit** - CLI tool for migrations and schema management
-- **dotenv** - Environment variable management
-
-
-## Migrations
-
-You can generate migrations using drizzle-kit generate command and then run them using the drizzle-kit migrate command.
 ```bash
-npx drizzle-kit generate
+npm install
+cp .env.example .env     # DATABASE_URL="postgresql://postgres.[REF]:[PASSWORD]@[REGION].pooler.supabase.com:6543/postgres"
 npx drizzle-kit migrate
 ```
+
+## Changing the schema
+
+```bash
+# 1. edit schema.tsx, then:
+npx drizzle-kit generate
+# 2. review the generated SQL in drizzle/, then:
+npx drizzle-kit migrate
+```
+
+For things drizzle-kit does not generate (policies, seed data), create an empty
+migration and write the SQL yourself:
+
+```bash
+npx drizzle-kit generate --custom --name=describe_the_change
+```
+
+**Every new table needs row-level security.** Add `ENABLE ROW LEVEL SECURITY` and
+a policy in a migration. CI applies all migrations to a real Postgres and fails if
+any public table is left without RLS.
+
+## Using the client
+
+```typescript
+import { db } from './index';
+import { profile } from './schema';
+
+const rows = await db.select().from(profile);
+```
+
+Note that `db` connects as the database owner and bypasses RLS. The mobile app
+talks to Supabase through its anon key, where the policies apply.
