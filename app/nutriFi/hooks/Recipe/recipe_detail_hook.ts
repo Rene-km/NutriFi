@@ -53,9 +53,13 @@ const useRecipeDetailHook = () => {
         let cancelled = false;
       
         (async () => {
-          const res = await getRecipe(id);
-          if (!cancelled) {
-            setRecipe(res ?? []);
+          try {
+            const res = await getRecipe(id);
+            if (!cancelled) {
+              setRecipe(res ?? []);
+            }
+          } catch (e) {
+            console.error("Failed to load recipe:", e);
           }
         })();
         

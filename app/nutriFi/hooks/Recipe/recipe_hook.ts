@@ -6,6 +6,7 @@ import { useMealPlanStore } from '@/stores/mealPlanStore';
 import { mealPlanResult } from '@/utils/utils';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react'
+import { Alert } from 'react-native';
 
 export type MealPlanInputs = {
     goal: string;
@@ -36,9 +37,14 @@ const useRecipeHook = () => {
 
     const runSearch = async () => {
         setLoading(true);
-        const res = await searchRecipe(text);
-        setLoading(false);
-        setData(res);
+        try {
+          const res = await searchRecipe(text);
+          setData(res);
+        } catch (e) {
+          Alert.alert("Search failed", e instanceof Error ? e.message : "Please try again.");
+        } finally {
+          setLoading(false);
+        }
       };
 
       const navigateToRecipe = (id: number, title: string, image: string) => {
@@ -136,6 +142,8 @@ const useRecipeHook = () => {
         try {
           const res = await getMealPlan(data);
           setMealPlan(res);
+        } catch (e) {
+          Alert.alert("Couldn't generate meal plan", e instanceof Error ? e.message : "Please try again.");
         } finally {
           setMealPlanLoading(false);
         }

@@ -18,12 +18,14 @@ type MealCardProps = {
 };
 
 export default function MealCard({ meal, onNavigate }: MealCardProps) {
+  // Hooks must run on every render, so call this before any early return.
+  const { isSaved, handleSaveToggle, isLoading } = useRecipeCardHook(
+    meal.recipe?.id ?? 0,
+    meal.recipe?.title ?? "",
+    meal.recipe?.image ?? ""
+  );
+
   if (!meal.recipe) return null;
-const { isSaved, handleSaveToggle, isLoading } = useRecipeCardHook(
-    meal.recipe.id,
-    meal.recipe.title,
-    meal.recipe.image ?? ""
-);
 
   const handlePress = () => {
     if (!meal.recipe?.id) return;

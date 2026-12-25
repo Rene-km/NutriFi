@@ -74,7 +74,7 @@ const LoginPage = ({ email, setEmail, password, setPassword, onLogin }: LoginPro
             })}
             >
             
-              <Text style={styles.formFooter}>Don't have an account? 
+              <Text style={styles.formFooter}>Don&apos;t have an account? 
                 <Text style={{textDecorationLine: 'underline'}}>Sign up</Text></Text>
             
           </TouchableOpacity>

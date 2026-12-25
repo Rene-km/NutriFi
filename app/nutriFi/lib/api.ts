@@ -677,20 +677,65 @@ export async function getGoalCalendar(
 }
 
 // ---------------------------------------------------------------------------
+// Backend (FastAPI) client
+// ---------------------------------------------------------------------------
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+/** Calls the FastAPI backend with the signed-in user's Supabase access token. */
+async function serverFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  if (!session?.access_token) {
+    throw new ApiError("You need to be signed in.", 401);
+  }
+
+  const response = await fetch(`${SERVER_URL}${path}`, {
+    ...init,
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${session.access_token}`,
+      ...init.headers,
+    },
+  });
+
+  if (!response.ok) {
+    let detail: string | undefined;
+    try {
+      const body = await response.json();
+      if (typeof body?.detail === "string") detail = body.detail;
+    } catch {
+      // Non-JSON error body; fall back to a generic message below.
+    }
+    const message =
+      response.status === 429
+        ? "You're doing that too often. Please wait a bit and try again."
+        : detail ?? `Request failed (${response.status})`;
+    throw new ApiError(message, response.status);
+  }
+
+  return (await response.json()) as T;
+}
+
+// ---------------------------------------------------------------------------
 // Recipes & meal plans
 // ---------------------------------------------------------------------------
 
 export async function searchRecipe(query: string): Promise<RecipeResult[]> {
-  const response = await fetch(`${SERVER_URL}/recipes/search`, {
+  return serverFetch<RecipeResult[]>("/recipes/search", {
     method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
     body: JSON.stringify({ query }),
   });
-  const res = await response.json();
-  return res;
 }
 
 export async function getRecipe(id: string): Promise<recipeInformation> {
@@ -707,24 +752,14 @@ export async function getRecipe(id: string): Promise<recipeInformation> {
     return recipe_data.data
   } 
 
-  const response = await fetch(`${SERVER_URL}/recipes/${id}/information`, {
-    method: "GET",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
-  });
-  const res = await response.json();
-  return res;
+  return serverFetch<recipeInformation>(
+    `/recipes/${encodeURIComponent(id)}/information`
+  );
 }
 
 export async function getMealPlan(query: MealPlanInputs): Promise<mealPlanResult> {
-  const response = await fetch(`${SERVER_URL}/mealPlan`, {
+  return serverFetch<mealPlanResult>("/mealPlan", {
     method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
     body: JSON.stringify({
       goal: query.goal,
       days: query.days,
@@ -732,8 +767,6 @@ export async function getMealPlan(query: MealPlanInputs): Promise<mealPlanResult
       anythingElse: query.anythingElse,
     }),
   });
-  const res = await response.json();
-  return res;
 }
 
 export async function saveMealPlan(mealPlan: mealPlanResult, profileId: string): Promise<string> {

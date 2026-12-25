@@ -210,7 +210,7 @@ const ProfileView = ({ profile, stats, todayReps }: ProfileViewProps) => {
 
             {/* Today's reps card */}
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>Today's reps</Text>
+              <Text style={styles.cardTitle}>Today&apos;s reps</Text>
               {todayReps.length === 0 ? (
                 <Text style={styles.emptyText}>No workouts yet today</Text>
               ) : (

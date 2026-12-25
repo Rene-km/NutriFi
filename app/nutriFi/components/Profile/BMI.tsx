@@ -157,7 +157,7 @@ const BMICalculator = ({ weight, height, unit, bmiResult, isSaved,
     <View style={styles.infoSection}>
       <Text style={styles.infoTitle}>What is BMI?</Text>
       <Text style={styles.infoText}>
-        Body Mass Index (BMI) is a measure of body fat based on height and weight. It's commonly used as a screening tool for health risks.
+        Body Mass Index (BMI) is a measure of body fat based on height and weight. It&apos;s commonly used as a screening tool for health risks.
       </Text>
       <Text style={styles.infoSubtitle}>BMI Categories:</Text>
       <View style={styles.infoItem}>
