@@ -2,7 +2,6 @@ import { supabase } from "@/lib/supabase";
 import { mealPlanResult, recipeInformation } from "@/utils/utils";
 
 const SERVER_URL = process.env.EXPO_PUBLIC_SERVER_URL;
-const RAPIDAPI_KEY = process.env.EXPO_PUBLIC_RAPIDAPI_KEY;
 
 if (!SERVER_URL) {
   throw new Error("Missing EXPO_PUBLIC_SERVER_URL in environment variables");
@@ -313,28 +312,12 @@ export async function getTodayReps(
 // ---------------------------------------------------------------------------
 
 export async function getExerciseDetails(id: string) {
-  if (!RAPIDAPI_KEY) {
-    return {
-      data: null,
-      error: new Error("Missing EXPO_PUBLIC_RAPIDAPI_KEY in environment variables"),
-    };
-  }
-
-  const url = `https://edb-with-videos-and-images-by-ascendapi.p.rapidapi.com/api/v1/exercises/${id}`;
-  const options = {
-    method: "GET",
-    headers: {
-      "x-rapidapi-key": RAPIDAPI_KEY,
-      "x-rapidapi-host": "edb-with-videos-and-images-by-ascendapi.p.rapidapi.com",
-      "Content-Type": "application/json",
-    },
-  };
-
   try {
-    const response = await fetch(url, options);
-    const result = await response.json();
-    console.log(result);
-    return { data: result, error: null };
+    // Proxied through the backend so the ExerciseDB key never ships in the app.
+    const data = await serverFetch<Record<string, unknown>>(
+      `/exercises/${encodeURIComponent(id)}`
+    );
+    return { data, error: null };
   } catch (err) {
     return { data: null, error: err instanceof Error ? err : new Error(String(err)) };
   }

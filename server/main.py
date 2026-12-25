@@ -32,6 +32,8 @@ logger = logging.getLogger("nutrifi")
 # ---------------------------------------------------------------------------
 
 api_key = os.getenv("API_KEY")
+# Optional: only needed for /exercises/{id}. Kept server-side so it never ships in the app.
+rapidapi_key = os.getenv("RAPIDAPI_KEY")
 supabase_url = os.getenv("SUPABASE_URL")
 supabase_key = os.getenv("SUPABASE_KEY")
 
@@ -84,10 +86,14 @@ recipe_limiter = RateLimiter(
 meal_plan_limiter = RateLimiter(
     _int_env("RATE_LIMIT_MEAL_PLAN_PER_HOUR", 10), 3600, name="mealplan"
 )
+exercise_limiter = RateLimiter(
+    _int_env("RATE_LIMIT_EXERCISES_PER_MINUTE", 60), 60, name="exercises"
+)
 
 require_ip_limit = ip_rate_limit(ip_limiter)
 require_recipe_user = user_rate_limit(recipe_limiter, get_current_user)
 require_meal_plan_user = user_rate_limit(meal_plan_limiter, get_current_user)
+require_exercise_user = user_rate_limit(exercise_limiter, get_current_user)
 
 app = FastAPI()
 
@@ -207,6 +213,60 @@ def update_meal_plan(meal_plan: MealPlanResponse) -> None:
 
 
 # ---------------------------------------------------------------------------
+# ExerciseDB (RapidAPI) helper
+# ---------------------------------------------------------------------------
+
+EXERCISEDB_HOST = "edb-with-videos-and-images-by-ascendapi.p.rapidapi.com"
+_exercise_cache: dict[str, dict[str, Any]] = {}
+_EXERCISE_CACHE_MAX = 256
+
+
+def get_exercise_details(exercise_id: str) -> dict[str, Any]:
+    """Fetch exercise details from ExerciseDB. Responses are static, so cache them."""
+    cached = _exercise_cache.get(exercise_id)
+    if cached is not None:
+        return cached
+
+    if not rapidapi_key:
+        raise HTTPException(status_code=503, detail="Exercise details are not configured")
+
+    try:
+        response = requests.get(
+            f"https://{EXERCISEDB_HOST}/api/v1/exercises/{exercise_id}",
+            headers={"x-rapidapi-key": rapidapi_key, "x-rapidapi-host": EXERCISEDB_HOST},
+            timeout=HTTP_TIMEOUT_SECONDS,
+        )
+    except requests.Timeout:
+        logger.warning("ExerciseDB request timed out")
+        raise HTTPException(status_code=504, detail="Exercise provider timed out")
+    except requests.RequestException as exc:
+        logger.error("ExerciseDB request failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="Exercise provider unavailable")
+
+    if response.status_code == 404:
+        raise HTTPException(status_code=404, detail="Exercise not found")
+    if response.status_code in (402, 403, 429):
+        logger.error("ExerciseDB quota/auth problem (%s)", response.status_code)
+        raise HTTPException(status_code=503, detail="Exercise provider is at capacity")
+    if not response.ok:
+        logger.error("ExerciseDB returned %s", response.status_code)
+        raise HTTPException(status_code=502, detail="Exercise provider error")
+
+    try:
+        data = response.json()
+    except ValueError:
+        logger.error("ExerciseDB returned malformed JSON")
+        raise HTTPException(status_code=502, detail="Exercise provider returned bad data")
+    if not isinstance(data, dict):
+        raise HTTPException(status_code=502, detail="Exercise provider returned bad data")
+
+    if len(_exercise_cache) >= _EXERCISE_CACHE_MAX:
+        _exercise_cache.clear()
+    _exercise_cache[exercise_id] = data
+    return data
+
+
+# ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
 
@@ -252,6 +312,17 @@ def get_recipe(
     user: AuthUser = Depends(require_recipe_user),
 ) -> RecipeInformation:
     return _parse_recipe(get_recipe_information(recipe_id))
+
+
+@app.get(
+    "/exercises/{exercise_id}",
+    dependencies=[Depends(require_ip_limit)],
+)
+def get_exercise(
+    exercise_id: str = Path(pattern=r"^[A-Za-z0-9_]{1,40}$"),
+    user: AuthUser = Depends(require_exercise_user),
+) -> dict[str, Any]:
+    return get_exercise_details(exercise_id)
 
 
 def build_meal_plan_prompt(req: MealPlanRequest) -> str:

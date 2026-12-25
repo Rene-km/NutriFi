@@ -9,6 +9,7 @@ os.environ.update(
     OPENAI_API_KEY="test-openai-key",
     RATE_LIMIT_RECIPES_PER_MINUTE="3",
     RATE_LIMIT_MEAL_PLAN_PER_HOUR="2",
+    RATE_LIMIT_EXERCISES_PER_MINUTE="3",
 )
 
 import pytest
@@ -35,8 +36,14 @@ def fake_supabase_auth(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def fresh_limiters():
-    for limiter in (main.ip_limiter, main.recipe_limiter, main.meal_plan_limiter):
+    for limiter in (
+        main.ip_limiter,
+        main.recipe_limiter,
+        main.meal_plan_limiter,
+        main.exercise_limiter,
+    ):
         limiter._hits.clear()
+    main._exercise_cache.clear()
 
 
 @pytest.fixture(autouse=True)
